@@ -4,7 +4,7 @@ import { upsertNormalizedItems } from "../src/db/items.ts";
 import { migrate } from "../src/db/migrate.ts";
 import { upsertDecisions } from "../src/db/stories.ts";
 import { announceSkip, probeDatabase, purgeLineage, testLineage } from "../src/db/test-support.ts";
-import { buildManifestFromDb, dayWindow } from "../src/pipeline/manifest.ts";
+import { buildManifestFromDb, dayWindow, type TruncationInfo } from "../src/pipeline/manifest.ts";
 import type { NormalizedItem } from "../src/schemas/item.ts";
 
 /*
@@ -147,7 +147,7 @@ describe.skipIf(!probe.available)("daily manifest item window", () => {
 		 * discarded one level above it. The only defence is that truncation is
 		 * loud.
 		 */
-		const seen: { candidates: number; kept: number; dropped: number }[] = [];
+		const seen: TruncationInfo[] = [];
 		await buildManifestFromDb({
 			sql,
 			lineage,
@@ -156,7 +156,16 @@ describe.skipIf(!probe.available)("daily manifest item window", () => {
 			maxItems: 2,
 			onTruncated: (info) => seen.push(info),
 		});
-		expect(seen).toEqual([{ candidates: 3, kept: 2, dropped: 1 }]);
+		// The oldest candidate is the one the cap cuts, and its id is named.
+		expect(seen).toEqual([
+			{
+				candidates: 3,
+				kept: 2,
+				dropped: 1,
+				droppedBySourceType: { rss: 1 },
+				droppedIds: ["yesterday-unjudged"],
+			},
+		]);
 	});
 
 	it("stays quiet when the cap is merely reached exactly", async () => {

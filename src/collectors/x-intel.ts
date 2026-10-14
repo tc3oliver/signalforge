@@ -38,6 +38,8 @@ const STALE_AFTER_SECONDS = 3 * 3600;
  * without it and never refresh it. A run takes minutes; fifteen is a wide margin for the normal case.
  */
 const SETTLE_SECONDS = 15 * 60;
+/** A model first seen more than this long after its creation is not presented as a new release. */
+const LATE_DISCOVERY_SECONDS = 14 * 86400;
 const FETCH_CHUNK = 100;
 const SUMMARY_MAX_CHARS = 1500;
 const MEDIA_MAX = 8;
@@ -294,7 +296,7 @@ function postToItem(
 	// still a post an official account chose to make, so it is kept rather than judged unreadable here.
 	const text = str(row["text"]) ?? str(upstream?.raw_text?.text);
 	const hasText = text !== undefined;
-	const shown = text ?? `(no text; open the post) by ${handle ?? "unknown"}`;
+	const shown = text ?? "(no text; open the post)";
 	const fetchedAt = isoOfSeconds(row["first_seen_ts"]) ?? syncedAt;
 	const iso = str(row["created_at_iso"]);
 	const publishedAt =
@@ -310,9 +312,9 @@ function postToItem(
 	);
 	return CollectedItem.parse({
 		sourceType: "x-intel",
-		sourceName: "x-intel/x",
+		sourceName: handle === undefined ? "X" : `X @${handle}`,
 		externalId: `x:${id}`,
-		title: clip(firstLine, TITLE_MAX_CHARS),
+		title: hasText ? clip(firstLine, TITLE_MAX_CHARS) : `${handle === undefined ? "" : `@${handle} 的`}貼文（無文字）`,
 		summary: clip(shown, SUMMARY_MAX_CHARS),
 		body: shown,
 		...(url === undefined ? {} : { url }),
@@ -377,12 +379,18 @@ function modelToItem(
 	// Curator. The creation date stays in metadata for the Curator to weigh.
 	const publishedAt = fetchedAt;
 	const quantized = str(row["kind"]) === "quantized";
+	const org = str(row["org"]);
+	// A model created long before x-intel first saw it (its first import of an org only sees the ~100 most
+	// recently modified repos, so an old repo with a fresh commit lands here) is not announced as new.
+	const createdTs = num(row["created_ts"]);
+	const firstSeenTs = num(row["first_seen_ts"]);
+	const lateDiscovery = createdTs !== undefined && firstSeenTs !== undefined && firstSeenTs - createdTs > LATE_DISCOVERY_SECONDS;
 	const summary = modelSummary(row);
 	return CollectedItem.parse({
 		sourceType: "x-intel",
-		sourceName: "x-intel/huggingface",
+		sourceName: org === undefined ? "Hugging Face" : `Hugging Face · ${org}`,
 		externalId: `hf:${repo}`,
-		title: `${quantized ? "New quantized model" : "New model"} on Hugging Face: ${repo}`,
+		title: `${repo}（Hugging Face ${lateDiscovery ? "模型" : quantized ? "新量化模型" : "新模型"}）`,
 		summary,
 		body: summary,
 		url: str(row["url"]) ?? `https://huggingface.co/${repo}`,
@@ -394,6 +402,7 @@ function modelToItem(
 			org: str(row["org"]) ?? null,
 			kind: str(row["kind"]) ?? null,
 			createdAt: isoOfSeconds(row["created_ts"]) ?? null,
+			lateDiscovery,
 			lastModifiedAt: isoOfSeconds(row["last_modified_ts"]) ?? null,
 			relation: str(row["relation"]) ?? null,
 			baseModel: str(row["base_model"]) ?? null,
@@ -422,12 +431,24 @@ function modelToItem(
 	});
 }
 
-/** How long ago x-intel's latest run ended and how it ended; undefined when it has never run. */
-function upstreamState(db: DatabaseSync, nowSeconds: number): { ageSeconds: number; status: string | undefined } | undefined {
-	const row = db
-		.prepare("SELECT COALESCE(finished_ts, started_ts) AS t, status FROM runs ORDER BY started_ts DESC LIMIT 1")
-		.get() as { t?: number | null; status?: string | null } | undefined;
-	return typeof row?.t === "number" ? { ageSeconds: nowSeconds - row.t, status: row.status ?? undefined } : undefined;
+/**
+ * How long ago x-intel last finished a run that read something, and how its latest settled run ended;
+ * undefined when it has never settled one; ageSeconds is undefined when no run has read anything. 'running' (a collect that crashed after upserting its row)
+ * and 'locked' are not proof of life, so they never count towards the age or the status.
+ */
+function upstreamState(
+	db: DatabaseSync, nowSeconds: number,
+): { ageSeconds: number | undefined; status: string | undefined } | undefined {
+	const good = db
+		.prepare("SELECT MAX(finished_ts) AS t FROM runs WHERE status IN ('ok_new', 'ok_empty', 'partial')")
+		.get() as { t?: number | null } | undefined;
+	const latest = db
+		.prepare(
+			"SELECT status FROM runs WHERE status NOT IN ('running', 'locked') ORDER BY COALESCE(finished_ts, started_ts) DESC LIMIT 1",
+		)
+		.get() as { status?: string | null } | undefined;
+	const ageSeconds = typeof good?.t === "number" ? nowSeconds - good.t : undefined;
+	return ageSeconds === undefined && latest === undefined ? undefined : { ageSeconds, status: latest?.status ?? undefined };
 }
 
 export class XIntelCollector implements Collector {
@@ -516,14 +537,17 @@ export class XIntelCollector implements Collector {
 			if (upstream === undefined) {
 				health = "DEGRADED";
 				warnings.push("x-intel has no run recorded: the upstream has never completed a poll");
-			} else if (upstream.ageSeconds > STALE_AFTER_SECONDS) {
-				health = "DEGRADED";
-				warnings.push(`x-intel last ran ${(upstream.ageSeconds / 3600).toFixed(1)}h ago: the upstream hourly job looks stalled`);
 			} else if (upstream.status === "api_failed") {
 				// A finished run that read nothing: the hourly job is alive but its X source is down, which
 				// "nothing new" (quiet is allowed for this source) would otherwise hide.
 				health = "DEGRADED";
 				warnings.push("x-intel's latest run failed to read X (api_failed): new posts are not arriving");
+			} else if (upstream.ageSeconds === undefined) {
+				health = "DEGRADED";
+				warnings.push("x-intel has no run recorded: the upstream has never completed a poll");
+			} else if (upstream.ageSeconds > STALE_AFTER_SECONDS) {
+				health = "DEGRADED";
+				warnings.push(`x-intel last ran ${(upstream.ageSeconds / 3600).toFixed(1)}h ago: the upstream hourly job looks stalled`);
 			}
 			const backlog = counts.posts.backlog + counts.models.backlog;
 			if (backlog > 0) warnings.push(`backlog: ${backlog} x-intel row(s) left for the next run (pageSize=${limit} per kind)`);

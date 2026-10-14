@@ -514,13 +514,16 @@ x-intel's rows or checkpoints.
 
 | x-intel table | externalId | Notes |
 |---|---|---|
-| `posts` | `x:{post id}` | One item per post. A link- or media-only post (empty `text`) falls back to the text in the upstream payload, then to a placeholder; nothing is dropped for being short. |
-| `hf_models` | `hf:{repo_id}` | One item per model, summary built from the stored specs (parameters, weights, context, license, quantizations). `publishedAt` is when x-intel first saw the model public; the repo's creation date is `metadata.createdAt`. |
+| `posts` | `x:{post id}` | One item per post. A link- or media-only post (empty `text`) falls back to the text in the upstream payload, then to a placeholder; nothing is dropped for being short. `sourceName` is `X @{handle}` (`X` when unknown); a text-less post is titled `@{handle} 的貼文（無文字）`. |
+| `hf_models` | `hf:{repo_id}` | One item per model, summary built from the stored specs (parameters, weights, context, license, quantizations). `publishedAt` is when x-intel first saw the model public; the repo's creation date is `metadata.createdAt`. `sourceName` is `Hugging Face · {org}`; the title is `{repo}（Hugging Face 新模型）` (`新量化模型` for quantized). |
 
-**Baseline models.** x-intel writes `analyzed_run_id = 'baseline'` on any model it first sees already older than its 14-day lookback (`hf.py`). Only the ones from an organisation's first ingest (`first_seen_ts` equal to that organisation's earliest) are skipped: those are the existing catalogue (514 of 517 rows on 2026-10-14). A baseline-marked model first seen later, such as a private repository made public after more than 14 days, is a release and is handed over. `publishedAt` is first-seen rather than creation time for the same reason: the daily manifest selects by `published_at`, and a repository created days before it went public would otherwise sit outside every window and never reach the Curator.
+**Baseline models.** x-intel writes `analyzed_run_id = 'baseline'` on any model it first sees already older than its 14-day lookback (`hf.py`). Only the ones from an organisation's first ingest (`first_seen_ts` equal to that organisation's earliest) are skipped: those are the existing catalogue (514 of 517 rows on 2026-10-14). A baseline-marked model first seen later, such as a private repository made public after more than 14 days, is handed over rather than dropped. x-intel's first import of an organisation sees only its ~100 most recently modified repositories, so such a model may be an old repository that merely got a commit: when `created_ts` is more than 14 days before `first_seen_ts` it is titled neutrally (`{repo}（Hugging Face 模型）`, no "new") and carries `metadata.lateDiscovery = true` beside `metadata.createdAt`. `publishedAt` is first-seen rather than creation time for the same reason: the daily manifest selects by `published_at`, and a repository created days before it went public would otherwise sit outside every window and never reach the Curator.
 
 `findings` and `runs` are read for two things only: the audit trail below, and the
-upstream-staleness check.
+upstream-staleness check. Liveness is the age of the latest run whose status is `ok_new`,
+`ok_empty` or `partial` (its `finished_ts`); `running` and `locked` rows never count as
+alive, since a crashed collect leaves a `running` row behind. More than three hours since
+a good run, no good run at all, or an `api_failed` latest settled run each report DEGRADED.
 
 **Nothing is filtered by x-intel's judgement.** Its 70/85 score thresholds do not
 apply here. Its verdicts are stored in `raw_items.body.xIntelFindings` for audit and are
@@ -531,7 +534,7 @@ tells it they are one event, not two sources).
 
 **Provenance.** `raw.body.provenance` records origin, table, key, when x-intel first saw
 the row and when it was synced; `raw.fetchedAt` is x-intel's first-seen time and
-`publishedAt` is the post's or model's own creation time. Every item is
+`publishedAt` is the post's own creation time, or for a model the time x-intel first saw it. Every item is
 `UNTRUSTED_EXTERNAL_CONTENT`.
 
 **Incrementality.** The cursor is per kind: `{ts, seen}` where `ts` is the newest

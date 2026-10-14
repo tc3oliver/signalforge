@@ -47,6 +47,18 @@ interface FactRow {
 	change_pct: number | null;
 }
 
+/** What the cap cut: totals, per-source_type counts and a bounded sample of the dropped item ids. */
+export interface TruncationInfo {
+	candidates: number;
+	kept: number;
+	dropped: number;
+	droppedBySourceType: Record<string, number>;
+	/** At most DROPPED_IDS_MAX ids, newest first within each source_type. */
+	droppedIds: string[];
+}
+
+const DROPPED_IDS_MAX = 200;
+
 export interface BuildManifestOptions {
 	sql: Sql;
 	lineage: string;
@@ -68,7 +80,7 @@ export interface BuildManifestOptions {
 	 * because scan coverage is measured against the manifest and a truncated
 	 * manifest is fully covered by definition. So truncation has to be loud.
 	 */
-	onTruncated?: (info: { candidates: number; kept: number; dropped: number }) => void;
+	onTruncated?: (info: TruncationInfo) => void;
 }
 
 const DEFAULT_MAX_ITEMS = 2000;
@@ -153,29 +165,42 @@ export async function buildManifestFromDb(options: BuildManifestOptions): Promis
 
 	if (options.onTruncated && items.length >= limit) {
 		// Only counted when the cap was reached, so the ordinary day pays nothing.
-		const [row] = await options.sql<{ n: string }[]>`
-			select count(*)::text as n
-			from normalized_items n
-			where lineage = ${options.lineage}
-				and (
-					(
-						published_at >= ${window.from.toISOString()}::timestamptz
-						and published_at < ${window.to.toISOString()}::timestamptz
-					)
-					or (
-						published_at >= ${catchUpFrom.toISOString()}::timestamptz
-						and published_at < ${window.from.toISOString()}::timestamptz
-						and not exists (
-							select 1 from item_decisions d
-							where d.lineage = n.lineage and d.item_id = n.item_id
-								and d.date <> ${options.date}
+		// Rank with the selection's own order, so rn > limit is exactly what the cap cut.
+		const cut = await options.sql<{ source_type: string; n: string; ids: string[] }[]>`
+			select source_type, count(*)::text as n, (array_agg(item_id order by rn))[1:${DROPPED_IDS_MAX}] as ids
+			from (
+				select item_id, source_type,
+					row_number() over (order by published_at desc, item_id desc) as rn
+				from normalized_items n
+				where lineage = ${options.lineage}
+					and (
+						(
+							published_at >= ${window.from.toISOString()}::timestamptz
+							and published_at < ${window.to.toISOString()}::timestamptz
+						)
+						or (
+							published_at >= ${catchUpFrom.toISOString()}::timestamptz
+							and published_at < ${window.from.toISOString()}::timestamptz
+							and not exists (
+								select 1 from item_decisions d
+								where d.lineage = n.lineage and d.item_id = n.item_id
+									and d.date <> ${options.date}
+							)
 						)
 					)
-				)
+			) ranked
+			where rn > ${limit}
+			group by source_type
 		`;
-		const candidates = Number(row?.n ?? items.length);
-		if (candidates > items.length) {
-			options.onTruncated({ candidates, kept: items.length, dropped: candidates - items.length });
+		const dropped = cut.reduce((n, r) => n + Number(r.n), 0);
+		if (dropped > 0) {
+			options.onTruncated({
+				candidates: items.length + dropped,
+				kept: items.length,
+				dropped,
+				droppedBySourceType: Object.fromEntries(cut.map((r) => [r.source_type, Number(r.n)])),
+				droppedIds: cut.flatMap((r) => r.ids).slice(0, DROPPED_IDS_MAX),
+			});
 		}
 	}
 

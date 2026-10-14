@@ -65,8 +65,11 @@ function addModel(repo: string, firstSeen: number, analyzed: string | null = nul
 	);
 }
 
-function addRun(finished: number): void {
-	seed("INSERT INTO runs(run_id, started_ts, finished_ts, status) VALUES (?,?,?,?)", `r${finished}`, finished - 60, finished, "ok_new");
+function addRun(finished: number, status = "ok_new"): void {
+	seed(
+		"INSERT INTO runs(run_id, started_ts, finished_ts, status) VALUES (?,?,?,?)",
+		`r${finished}${status}`, finished - 60, status === "running" ? null : finished, status,
+	);
 }
 
 function makeCtx(overrides: Partial<CollectorContext> & { pageSize?: number } = {}): CollectorContext {
@@ -225,6 +228,8 @@ describe("XIntelCollector", () => {
 		expect(linkOnly.metadata).toMatchObject({ hasText: true });
 		const bare = result.items.find((i) => i.externalId === "x:bare")!;
 		expect(bare.summary).toContain("no text");
+		expect(bare.title).toBe("@someone 的貼文（無文字）");
+		expect(bare.sourceName).toBe("X @someone");
 		expect(bare.metadata).toMatchObject({ hasText: false });
 		expect(bare.url).toBe("https://x.com/someone/status/bare");
 		expect(result.warnings.join("\n")).not.toContain("dropped");
@@ -400,6 +405,42 @@ describe("XIntelCollector review fixes", () => {
 		addModel("other/fresh", NOW_S - 3000);
 		const { items } = await new XIntelCollector().collect(makeCtx());
 		expect(items.map((i) => i.externalId).sort()).toEqual(["hf:acme/went-public-late", "hf:other/fresh"]);
+	});
+
+	it("does not call a long-created model new: neutral title and lateDiscovery, while recent ones keep the new framing", async () => {
+		addModel("acme/old-repo", NOW_S - 3000, "baseline");
+		seed("UPDATE hf_models SET created_ts = ? WHERE repo_id = 'acme/old-repo'", NOW_S - 3000 - 15 * 86400);
+		addModel("other/fresh", NOW_S - 3000);
+		addModel("acme/earlier", NOW_S - 90000, "baseline"); // org's first ingest, so the one above is a later arrival
+		const { items } = await new XIntelCollector().collect(makeCtx());
+		const old = items.find((i) => i.externalId === "hf:acme/old-repo")!;
+		expect(old.title).toBe("acme/old-repo（Hugging Face 模型）");
+		expect(old.metadata).toMatchObject({ lateDiscovery: true });
+		const fresh = items.find((i) => i.externalId === "hf:other/fresh")!;
+		expect(fresh.title).toBe("other/fresh（Hugging Face 新模型）");
+		expect(fresh.metadata).toMatchObject({ lateDiscovery: false });
+		expect(fresh.sourceName).toBe("Hugging Face · other");
+	});
+
+	it("judges liveness by the latest good run: running/locked rows never count as alive", async () => {
+		seed("DELETE FROM runs");
+		addRun(NOW_S - 5 * 3600); // last good run is stale
+		addRun(NOW_S - 60, "running"); // a crashed collect left this behind
+		addRun(NOW_S - 120, "locked");
+		addPost("1", NOW_S - 3000);
+		let result = await new XIntelCollector().collect(makeCtx());
+		expect(result.health).toBe("DEGRADED");
+		expect(result.warnings.join("\n")).toContain("stalled");
+
+		addRun(NOW_S - 1800); // a recent good run among them
+		result = await new XIntelCollector().collect(makeCtx());
+		expect(result.health).toBe("OK");
+
+		seed("DELETE FROM runs");
+		addRun(NOW_S - 60, "running");
+		result = await new XIntelCollector().collect(makeCtx());
+		expect(result.health).toBe("DEGRADED");
+		expect(result.warnings.join("\n")).toContain("never completed");
 	});
 
 	it("flags DEGRADED when the latest x-intel run could not read X, yet still delivers rows", async () => {
