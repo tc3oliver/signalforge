@@ -69,8 +69,9 @@ the archive keeps.
 ## Core capabilities
 
 - **Multi-source collection** — RSS (via Miniflux), GitHub, Hacker News, arXiv,
-  Semantic Scholar, Reddit, YouTube, SEC EDGAR, FRED, CoinGecko, plus scheduled
-  web research. Most connectors are optional.
+  Semantic Scholar, Reddit, YouTube, SEC EDGAR, FRED, CoinGecko, the sibling
+  `x-intel` project's X posts and Hugging Face releases (read-only from its
+  SQLite file), plus scheduled web research. Most connectors are optional.
 - **Event-centric deduplication** — items are clustered into stories; duplicate
   coverage becomes supporting sources, not extra entries.
 - **Cross-day story ledger and change tracking** — the eight change types above,

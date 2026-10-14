@@ -60,7 +60,7 @@ is an interface, `JsonStoryRepository` and `PostgresStoryRepository`
 ## Pipeline
 
 ```
-  collectors (src/collectors/*.ts, 10 registered)
+  collectors (src/collectors/*.ts, 11 registered)
         │   every item tagged UNTRUSTED_EXTERNAL_CONTENT at the boundary
         ▼
   Postgres  raw_items ──► normalized_items, structured_facts
@@ -185,9 +185,13 @@ they were:
 
 ## Collectors, and the rule about editorial filtering
 
-Ten collectors are registered in `src/pipeline/collection.ts`: `rss` (Miniflux),
+Eleven collectors are registered in `src/pipeline/collection.ts`: `rss` (Miniflux),
 `github`, `hackernews`, `arxiv`, `semantic-scholar`, `coingecko`, `fred`, `sec`,
-`reddit`, `youtube`. Per-source operational settings live in `config/sources.yaml`
+`reddit`, `youtube`, `x-intel`. The last reads the sibling x-intel project's SQLite
+file read-only (never `immutable`); it is a source like any other, so SignalForge
+stays the only editorial authority for the daily brief and x-intel's own
+importance scores appear only in `raw.body.xIntelFindings`, never in a field the
+Curator sees. Details in `docs/DATA_SOURCES.md`. Per-source operational settings live in `config/sources.yaml`
 and per-source subject matter in `config/watchlists.yaml`; a collector never
 hardcodes a watchlist and never reads the YAML itself — `CollectorContext` hands it
 its own slice (`src/collectors/types.ts`).

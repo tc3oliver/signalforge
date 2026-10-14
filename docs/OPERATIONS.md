@@ -92,6 +92,24 @@ To revert, set `screening.mode` back to `shadow` in `config/agent.yaml`. Every
 item reaches the Curator again on the next run; nothing else has to change, and
 no stored row has to be undone.
 
+## What else to watch
+
+- **x-intel feed.** The `x-intel` collector reads `../x-intel/data/xintel.db` read-only.
+  A missing, locked or schema-drifted file, or an x-intel hourly run whose latest status
+  is `api_failed`, reports DEGRADED and leaves the cursor where it was, so the next run
+  re-reads. `~/Developer/setup/scripts/xintel-health.sh` shows the hourly job's state.
+- **Manifest cap.** When the daily manifest hits its item cap, the dropped item ids and
+  their `source_type` counts are written into `degraded_reason`.
+- **Unreadable sources.** A FAILED or DEGRADED enabled collector adds one fixed sentence
+  to the brief (「部分來源無法讀取」). It is keyed on collector health, not on
+  `degraded_reason`, so a screening fallback does not trigger it.
+- **Number grounding.** The Editor may cite a number that appears verbatim in a cited
+  source, attributed. A deterministic check logs `brief number grounding` warnings for
+  numbers it cannot find; it is advisory and never fails the run. Read the warnings for
+  a week before deciding whether to make it a gate.
+- **Stale brief.** If today's brief is not finished, the web home page shows the previous
+  one under 「今天的整理尚未完成，以下是 M 月 D 日」 instead of presenting it as today's.
+
 ## Backup and restore
 
 Backups are Postgres dumps (Stage 2 of the production plan — the Postgres
