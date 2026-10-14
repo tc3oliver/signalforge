@@ -3,6 +3,9 @@
 # Loopback-only on purpose: this machine is LAN compute, and the datastore must
 # never be reachable from the LAN. The non-default host port avoids colliding
 # with any other Postgres already running here.
+# Pinned: the project name otherwise follows the directory, and renaming the
+# directory would orphan the existing `daily-intelligence_*-pgdata` volume.
+name: daily-intelligence
 services:
   postgres:
     image: pgvector/pgvector:pg17
