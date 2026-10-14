@@ -189,6 +189,12 @@ export async function loadDayWorkload(date: string): Promise<DayWorkload | undef
 	};
 }
 
+/** Whether the newest run of `date` finished degraded. Only the boolean leaves the server; the reason is internal. */
+export async function loadDayDegraded(date: string): Promise<boolean> {
+	const runs = await listRecentRuns(db(), LINEAGE, 40);
+	return runs.find((r) => r.date === date)?.degradedReason !== undefined;
+}
+
 export async function loadLatestBriefDate(): Promise<string | undefined> {
 	return latestBriefDate(db(), LINEAGE);
 }

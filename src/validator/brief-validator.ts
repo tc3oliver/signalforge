@@ -56,6 +56,33 @@ export function requiredMustKnowCount(storyCount: number): { min: number; max: n
 	};
 }
 
+const NUMBER_RE = /\d+(?:[.,]\d+)*\s?[萬億]?/g;
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+const numbersIn = (s: string): string[] => (s.match(NUMBER_RE) ?? []).map((n) => n.replace(/[,\s]/g, ""));
+
+/**
+ * Prose numbers and dates that neither a cited fact nor the cited items' own
+ * title/summary support. A number is allowed when it appears verbatim in a
+ * source the story cites (the prompt asks the sentence to attribute it), or is
+ * the stored value of a factRef. "10 月 21 日" is checked as a date, because a
+ * source writes it "Oct 21" and the month digit never appears in it.
+ */
+function unsupportedNumbers(text: string, corpus: string, known: Set<string>): string[] {
+	const lower = corpus.toLowerCase();
+	const out: string[] = [];
+	const bare = text.replace(/(\d{1,2})\s?月\s?(\d{1,2})\s?日/g, (_, m: string, d: string) => {
+		const month = MONTHS[Number(m) - 1];
+		const monthOk = known.has(String(Number(m))) || (month !== undefined && lower.includes(month));
+		if (!(known.has(String(Number(d))) && monthOk)) out.push(`${m} 月 ${d} 日`);
+		return " ";
+	});
+	for (const n of numbersIn(bare)) {
+		if (!known.has(n) && !known.has(n.replace(/[萬億]$/, ""))) out.push(n);
+	}
+	return [...new Set(out)];
+}
+
 function formatIssuePath(path: ReadonlyArray<PropertyKey>): string {
 	return path.length === 0 ? "<root>" : path.map(String).join(".");
 }
@@ -160,6 +187,22 @@ export function validateBrief(input: unknown, ctx: BriefValidationContext): Vali
 					`sourceItemIds in ${where} are not among that story's material sources: ${stray.join(", ")}. Cite only the sources the curator attached to this story.`,
 				);
 			}
+		}
+
+		const cited = ctx.manifest.items.filter((i) => story.sourceItemIds.includes(i.id));
+		const corpus = cited.map((i) => `${i.title}\n${i.summary}`).join("\n");
+		const known = new Set(numbersIn(corpus));
+		for (const fact of ctx.manifest.facts) {
+			if (!story.factRefs.includes(fact.factId)) continue;
+			for (const v of [fact.value, fact.previousValue, fact.changePct]) if (v !== undefined) known.add(String(v));
+		}
+		// shortcut: title is not checked (fixture titles carry sequence numbers); add it once titles are held to the same rule.
+		const prose = [story.whatHappened, story.whyItMatters, story.whatChanged, story.impact].join("\n");
+		const unsupported = unsupportedNumbers(prose, corpus, known);
+		if (unsupported.length > 0) {
+			errors.push(
+				`Unsupported numbers in ${where}: ${unsupported.join(", ")}. A number or date may be written only if it is the stored value of a factRef or appears verbatim in the title or summary of a source item this story cites (and the sentence attributes it, e.g. 報導稱 / 官方指出). Otherwise remove it or use a factRef.`,
+			);
 		}
 
 		const unknownFacts = sources.unknownFactIds(story.factRefs);

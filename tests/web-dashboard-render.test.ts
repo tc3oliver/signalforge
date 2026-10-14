@@ -84,7 +84,10 @@ const brief: DailyBrief = {
 	watchNext: ["Watch for formal adoption by other labs."],
 };
 
-function render(over: Partial<Parameters<typeof buildDashboard>[0]> = {}): string {
+function render(
+	over: Partial<Parameters<typeof buildDashboard>[0]> = {},
+	flags: { stale?: boolean; degraded?: boolean } = {},
+): string {
 	const view = buildDashboard({
 		brief,
 		ledger: [ledger(), ledger({ storyId: "st-2", changeType: "UPDATE" }), ledger({ storyId: "st-3" })],
@@ -92,7 +95,7 @@ function render(over: Partial<Parameters<typeof buildDashboard>[0]> = {}): strin
 		lateItems: [late()],
 		...over,
 	});
-	return renderToStaticMarkup(createElement(TodayDashboard, { view }));
+	return renderToStaticMarkup(createElement(TodayDashboard, { view, ...flags }));
 }
 
 describe("Today page markup", () => {
@@ -106,6 +109,17 @@ describe("Today page markup", () => {
 		expect(html).toMatch(/<strong>2<\/strong> 則必看/);
 		expect(html).toMatch(/<strong>1<\/strong> 則有新進展/);
 		expect(html).toMatch(/<strong>1<\/strong> 個值得觀察的趨勢/);
+	});
+
+	it("does not claim to be today's when the latest brief is older", () => {
+		const stale = render({}, { stale: true });
+		expect(stale).toContain("今天的整理尚未完成，以下是 9 月 13 日");
+		expect(stale).not.toContain("60 秒掌握今天");
+	});
+
+	it("says fixed copy, never a reason, when the run was degraded", () => {
+		expect(render({}, { degraded: true })).toContain("今天有部分來源無法讀取，內容可能不完整");
+		expect(html).not.toContain("無法讀取");
 	});
 
 	it("puts hero, must know, what changed and the signal before anything else", () => {

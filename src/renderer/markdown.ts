@@ -1,6 +1,7 @@
 import type { BriefSection, ConfidenceLevel, DailyBrief, DailyBriefStory } from "../schemas/brief.ts";
 import type { StructuredFact } from "../schemas/fact.ts";
 import type { NormalizedItem } from "../schemas/item.ts";
+import { BRIEF_LABELS as L, displaySourceName, sectionLabel } from "./labels.ts";
 
 export interface RenderOptions {
 	facts: StructuredFact[];
@@ -8,13 +9,13 @@ export interface RenderOptions {
 }
 
 /** Topical sections, in the fixed output order. MUST_KNOW is handled separately. */
-const TOPICAL_SECTIONS: ReadonlyArray<readonly [BriefSection, string]> = [
-	["AI_LLM", "AI / LLM"],
-	["DEVELOPER_OSS", "Developer / Open Source"],
-	["RESEARCH", "Research"],
-	["CRYPTO_MARKET", "Crypto / Market"],
-	["MACRO", "Macro"],
-	["COMPANIES", "Companies"],
+const TOPICAL_SECTIONS: readonly BriefSection[] = [
+	"AI_LLM",
+	"DEVELOPER_OSS",
+	"RESEARCH",
+	"CRYPTO_MARKET",
+	"MACRO",
+	"COMPANIES",
 ];
 
 const CONFIDENCE_LABEL: Record<ConfidenceLevel, string> = {
@@ -58,7 +59,7 @@ function formatSource(id: string, items: Map<string, NormalizedItem>): string {
 	// Unknown item ids are not fatal (unlike facts, no number is fabricated by
 	// showing the raw id), but the validator should have rejected them already.
 	if (!item) return `- ${id}`;
-	const label = `${item.sourceName}：${item.title}`;
+	const label = `${displaySourceName(item.sourceName)}：${item.title}`;
 	return item.url ? `- ${label} (${item.url})` : `- ${label}`;
 }
 
@@ -68,13 +69,13 @@ function renderStory(
 	items: Map<string, NormalizedItem>,
 ): string[] {
 	const lines: string[] = [`### ${story.title}`, ""];
-	lines.push(`**什麼發生了**：${story.whatHappened}`, "");
-	lines.push(`**為何重要**：${story.whyItMatters}`, "");
-	lines.push(`**有什麼變化**：${story.whatChanged}`, "");
-	lines.push(`**影響**：${story.impact}`, "");
+	lines.push(`**${L.whatHappened}**：${story.whatHappened}`, "");
+	lines.push(`**${L.whyItMatters}**：${story.whyItMatters}`, "");
+	lines.push(`**${L.whatChanged}**：${story.whatChanged}`, "");
+	lines.push(`**${L.impact}**：${story.impact}`, "");
 
 	if (story.factRefs.length > 0) {
-		lines.push("**數據**：", "");
+		lines.push(`**${L.facts}**：`, "");
 		for (const factId of story.factRefs) {
 			const fact = facts.get(factId);
 			if (!fact) {
@@ -87,8 +88,8 @@ function renderStory(
 		lines.push("");
 	}
 
-	lines.push(`**信心**：${CONFIDENCE_LABEL[story.confidence]}`, "");
-	lines.push("**來源**：", "");
+	lines.push(`**${L.confidence}**：${CONFIDENCE_LABEL[story.confidence]}`, "");
+	lines.push(`**${L.sources}**：`, "");
 	for (const id of story.sourceItemIds) lines.push(formatSource(id, items));
 	lines.push("");
 	return lines;
@@ -110,7 +111,7 @@ export function renderBriefMarkdown(brief: DailyBrief, opts: RenderOptions): str
 	// rendered in full here rather than dropped.
 	const mustKnowOnly = brief.stories.filter((s) => s.section === "MUST_KNOW");
 	if (mustKnow.length > 0 || mustKnowOnly.length > 0) {
-		lines.push("## Must Know", "");
+		lines.push(`## ${sectionLabel("MUST_KNOW")}`, "");
 		for (const story of mustKnow) {
 			lines.push(`- [${story.title}](#${anchors.get(story.storyId) ?? ""})`);
 		}
@@ -120,23 +121,23 @@ export function renderBriefMarkdown(brief: DailyBrief, opts: RenderOptions): str
 		}
 	}
 
-	for (const [section, heading] of TOPICAL_SECTIONS) {
+	for (const section of TOPICAL_SECTIONS) {
 		const stories = brief.stories.filter((s) => s.section === section);
 		if (stories.length === 0) continue; // never pad an empty section
-		lines.push(`## ${heading}`, "");
+		lines.push(`## ${sectionLabel(section)}`, "");
 		for (const story of stories) lines.push(...renderStory(story, facts, items));
 	}
 
 	if (brief.emergingSignals.length > 0) {
-		lines.push("## Emerging Signals", "");
+		lines.push(`## ${L.emergingSignals}`, "");
 		for (const signal of brief.emergingSignals) {
 			lines.push(`### ${signal.label}`, "", signal.body, "");
 		}
 	}
 
-	lines.push("## Daily Analysis", "", brief.dailyAnalysis, "");
+	lines.push(`## ${L.dailyAnalysis}`, "", brief.dailyAnalysis, "");
 
-	lines.push("## Watch Next", "");
+	lines.push(`## ${L.watchNext}`, "");
 	for (const entry of brief.watchNext) lines.push(`- ${entry}`);
 	lines.push("");
 

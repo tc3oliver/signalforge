@@ -2,6 +2,7 @@ import type { ConfidenceLevel } from "../../src/schemas/brief.ts";
 import type { ChangeType, StoryStatus } from "../../src/schemas/story.ts";
 import type { Disposition } from "../../src/schemas/decision.ts";
 import type { SignalState } from "../../src/db/signals.ts";
+export { displaySourceName, sectionLabel } from "../../src/renderer/labels.ts";
 import { reportingZone, zoneOffsetMs } from "../../src/runtime/local-day.ts";
 
 /*
@@ -99,6 +100,12 @@ export function formatDateKey(date: string): string {
 	return `${y} 年 ${Number(m)} 月 ${Number(d)} 日（${WEEKDAYS[parsed.getUTCDay()]}）`;
 }
 
+/** "2026-09-13" -> "9 月 13 日". Invalid input is returned unchanged. */
+export function monthDayLabel(date: string): string {
+	const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(date);
+	return match ? `${Number(match[1])} 月 ${Number(match[2])} 日` : date;
+}
+
 /** "2026-09-13" -> "9 月 13 日 · 星期日", the dashboard's date banner. */
 export function formatDateBanner(date: string): string {
 	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
@@ -136,16 +143,6 @@ export function formatTimeOfDay(iso: string | undefined, zone: string = reportin
 	if (Number.isNaN(parsed.getTime())) return iso;
 	const local = wallClock(parsed, zone);
 	return `${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())} ${zoneLabel(zone)}`;
-}
-
-/**
- * A source name as a reader should see it. Items collected before the
- * Miniflux collector stopped prefixing its feed titles still carry
- * "Miniflux: PANews"; the transport is not the source, so it is dropped here
- * rather than by rewriting stored rows.
- */
-export function displaySourceName(name: string): string {
-	return name.replace(/^Miniflux:\s*/, "");
 }
 
 /**
@@ -254,25 +251,6 @@ const DISPOSITION_LABEL: Record<Disposition, string> = {
 export function dispositionLabel(value: string | undefined): string {
 	if (value === undefined) return "Never scanned — no decision was recorded";
 	return DISPOSITION_LABEL[value as Disposition] ?? value;
-}
-
-/*
- * Section names as a Taiwanese engineer would say them. Established technical
- * terms stay in English; "AI / LLM" is the name, not a phrase to translate.
- * The section enum and the markdown renderer's English headings are untouched.
- */
-const SECTION_LABEL: Record<string, string> = {
-	MUST_KNOW: "今日必看",
-	AI_LLM: "AI / LLM",
-	DEVELOPER_OSS: "開發工具 / Open Source",
-	RESEARCH: "研究",
-	CRYPTO_MARKET: "Crypto / Web3",
-	MACRO: "總體經濟",
-	COMPANIES: "產業動態",
-};
-
-export function sectionLabel(value: string): string {
-	return SECTION_LABEL[value] ?? value;
 }
 
 /** Previous/next day for the brief pager. Pure date arithmetic in UTC. */

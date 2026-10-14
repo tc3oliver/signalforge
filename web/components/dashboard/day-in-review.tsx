@@ -40,8 +40,25 @@ import { formatCount } from "../../lib/format.ts";
  * "this page is N% of everything": stories divided by items is not a share of
  * anything, and routing would make it drift upward on its own.
  */
-export function DayInReview({ workload }: { workload: DashboardView["workload"] }) {
-	if (!workload || workload.manifestItems === 0) return null;
+export function DayInReview({
+	workload,
+	degraded = false,
+}: {
+	workload: DashboardView["workload"];
+	/** Fixed copy only: the run's own reason is internal and never reaches this page. */
+	degraded?: boolean;
+}) {
+	const notice = degraded ? <p>今天有部分來源無法讀取，內容可能不完整</p> : null;
+	if (!workload || workload.manifestItems === 0) {
+		return notice ? (
+			<section className="day-in-review" aria-labelledby="day-in-review">
+				<h2 id="day-in-review" className="block-label">
+					今天讀了多少
+				</h2>
+				{notice}
+			</section>
+		) : null;
+	}
 	const screened = workload.withheldItems > 0;
 	return (
 		<section className="day-in-review" aria-labelledby="day-in-review">
@@ -87,6 +104,7 @@ export function DayInReview({ workload }: { workload: DashboardView["workload"] 
 				) : null}
 				。
 			</p>
+			{notice}
 		</section>
 	);
 }

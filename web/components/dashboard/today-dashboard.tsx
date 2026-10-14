@@ -23,10 +23,20 @@ import { WhatChanged } from "./what-changed.tsx";
  * paragraph closes the page: how much was read so that this much remained.
  * The full day is /brief/[date].
  */
-export function TodayDashboard({ view }: { view: DashboardView }) {
+export function TodayDashboard({
+	view,
+	stale = false,
+	degraded = false,
+}: {
+	view: DashboardView;
+	/** The latest brief is not for today (reporting zone). */
+	stale?: boolean;
+	/** The brief's run finished with part of its input missing. */
+	degraded?: boolean;
+}) {
 	return (
 		<div className="dashboard">
-			<TodayHero view={view} />
+			<TodayHero view={view} stale={stale} />
 			<MustKnowGrid cards={view.mustKnow} />
 			<div className="today-columns">
 				<WhatChanged rows={view.changes} />
@@ -38,7 +48,7 @@ export function TodayDashboard({ view }: { view: DashboardView }) {
 			<DailyAnalysisPreview analysis={view.analysis} date={view.date} />
 			<WatchNext entries={view.watchNext} />
 			<NewSinceMorning feed={view.newSinceMorning} />
-			<DayInReview workload={view.workload} />
+			<DayInReview workload={view.workload} degraded={degraded} />
 			<p className="full-brief">
 				<Link href={`/brief/${view.date}`}>
 					{formatDateKey(view.date)} 完整內容 <span aria-hidden="true">→</span>

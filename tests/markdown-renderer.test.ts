@@ -72,16 +72,16 @@ function brief(stories: DailyBriefStory[], over: Partial<DailyBrief> = {}): Dail
 }
 
 const ALL_SECTION_HEADINGS = [
-	"## Must Know",
+	"## 今日必看",
 	"## AI / LLM",
-	"## Developer / Open Source",
-	"## Research",
-	"## Crypto / Market",
-	"## Macro",
-	"## Companies",
-	"## Emerging Signals",
-	"## Daily Analysis",
-	"## Watch Next",
+	"## 開發工具 / Open Source",
+	"## 研究",
+	"## Crypto / Web3",
+	"## 總體經濟",
+	"## 產業動態",
+	"## 值得觀察的趨勢",
+	"## 今日觀察",
+	"## 接下來關注",
 ];
 
 describe("renderBriefMarkdown", () => {
@@ -111,10 +111,10 @@ describe("renderBriefMarkdown", () => {
 			{ facts, items },
 		);
 		expect(md).toContain("## AI / LLM");
-		expect(md).not.toContain("## Research");
-		expect(md).not.toContain("## Macro");
-		expect(md).not.toContain("## Companies");
-		expect(md).not.toContain("## Emerging Signals");
+		expect(md).not.toContain("## 研究");
+		expect(md).not.toContain("## 總體經濟");
+		expect(md).not.toContain("## 產業動態");
+		expect(md).not.toContain("## 值得觀察的趨勢");
 	});
 
 	it("renders Must Know as a compact anchor list and keeps the story in its topical section", () => {
@@ -125,9 +125,9 @@ describe("renderBriefMarkdown", () => {
 			]),
 			{ facts, items },
 		);
-		expect(md).toContain("## Must Know\n\n- [模型上線](#模型上線)");
+		expect(md).toContain("## 今日必看\n\n- [模型上線](#模型上線)");
 		// The full entry lives under its topical heading, not duplicated in Must Know.
-		const mustKnowBlock = md.slice(md.indexOf("## Must Know"), md.indexOf("## AI / LLM"));
+		const mustKnowBlock = md.slice(md.indexOf("## 今日必看"), md.indexOf("## AI / LLM"));
 		expect(mustKnowBlock).not.toContain("### 模型上線");
 		expect(md).toContain("## AI / LLM\n\n### 模型上線");
 		expect(md).not.toContain("- [利率決議]");
@@ -138,12 +138,12 @@ describe("renderBriefMarkdown", () => {
 			brief([story({ mustKnow: true, sourceItemIds: ["item-1", "item-2"] })]),
 			{ facts, items },
 		);
-		expect(md).toContain("**什麼發生了**：發生了什麼");
-		expect(md).toContain("**為何重要**：為何重要");
-		expect(md).toContain("**有什麼變化**：有什麼變化");
-		expect(md).toContain("**影響**：影響");
-		expect(md).toContain("**信心**：高");
-		expect(md).toContain("**來源**：");
+		expect(md).toContain("**發生了什麼**：發生了什麼");
+		expect(md).toContain("**為什麼值得注意**：為何重要");
+		expect(md).toContain("**最新變化**：有什麼變化");
+		expect(md).toContain("**可能影響**：影響");
+		expect(md).toContain("**可信度**：高");
+		expect(md).toContain("**資料來源**：");
 		expect(md).toContain("- The Verge：Model launch (https://example.com/a)");
 		expect(md).toContain("- GitHub：Repo release");
 		expect(md).not.toContain("Repo release (");
@@ -167,6 +167,16 @@ describe("renderBriefMarkdown", () => {
 		// The prose number is echoed verbatim but is never the source of the fact line.
 		expect(md).not.toContain("99999USD");
 		expect(md.match(/64250\.5/g)).toHaveLength(1);
+	});
+
+	it("prints the reader-facing source name", () => {
+		const xItem: NormalizedItem = { ...items[0]!, id: "item-x", sourceName: "x-intel/x" };
+		const md = renderBriefMarkdown(brief([story({ mustKnow: true, sourceItemIds: ["item-x"] })]), {
+			facts,
+			items: [xItem],
+		});
+		expect(md).toContain("- X：Model launch");
+		expect(md).not.toContain("x-intel/x");
 	});
 
 	it("throws on an unknown factRef", () => {

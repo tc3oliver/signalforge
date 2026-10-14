@@ -267,6 +267,8 @@ describe("presentation mappings", () => {
 	it("names the source, not the transport it was fetched through", () => {
 		expect(displaySourceName("Miniflux: PANews")).toBe("PANews");
 		expect(displaySourceName("Hacker News")).toBe("Hacker News");
+		expect(displaySourceName("x-intel/x")).toBe("X");
+		expect(displaySourceName("x-intel/huggingface")).toBe("Hugging Face");
 	});
 
 	it("formats dates the way a Taiwanese reader writes them", () => {

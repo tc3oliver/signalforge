@@ -1,5 +1,5 @@
 import type { DashboardView } from "../../lib/dashboard.ts";
-import { formatDateBanner, formatInstant } from "../../lib/format.ts";
+import { formatDateBanner, formatInstant, monthDayLabel } from "../../lib/format.ts";
 
 /**
  * Level 1 of the page: the date, the editor's opening line, and the day's
@@ -11,12 +11,12 @@ import { formatDateBanner, formatInstant } from "../../lib/format.ts";
  * this product is for; the inbox at the foot of the page shows the few most
  * recent items and the admin pages carry the count.
  */
-export function TodayHero({ view }: { view: DashboardView }) {
+export function TodayHero({ view, stale = false }: { view: DashboardView; stale?: boolean }) {
 	return (
 		<section className="hero" aria-labelledby="today-hero">
 			<p className="hero-date">{formatDateBanner(view.date)}</p>
 			<h1 id="today-hero" className="hero-label">
-				60 秒掌握今天
+				{stale ? `今天的整理尚未完成，以下是 ${monthDayLabel(view.date)}` : "60 秒掌握今天"}
 			</h1>
 			{view.hero.summary !== "" ? <p className="hero-summary">{view.hero.summary}</p> : null}
 			<TodayStats stats={view.hero.stats} producedAt={view.producedAt} />

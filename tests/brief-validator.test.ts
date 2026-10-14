@@ -126,6 +126,57 @@ describe("validateBrief", () => {
 		expect(result.errors.some((e) => e.includes(`Duplicate storyId "${ids[4]}"`))).toBe(true);
 	});
 
+	describe("prose numbers and dates", () => {
+		const withSummary: BriefValidationContext = {
+			materials,
+			manifest: {
+				...manifest,
+				items: manifest.items.map((i) =>
+					i.id === "item-1"
+						? { ...i, title: "GitHub 報導 346 repos 受影響", summary: "Patch lands Oct 21; inflation at 3.1%." }
+						: i,
+				),
+			},
+		};
+		const run = (over: Partial<DailyBriefStory>, c = withSummary) =>
+			validateBrief(
+				brief({ stories: Array.from({ length: N }, (_, i) => briefStory(i, i === 0 ? over : {})) }),
+				c,
+			);
+
+		it("accepts numbers and dates verbatim in a cited item's title or summary", () => {
+			const result = run({
+				whatHappened: "報導稱 346 repos 受影響，通膨 3.1%。",
+				impact: "依來源，修正預計 10 月 21 日釋出。",
+			});
+			expect(result).toEqual({ ok: true, errors: [] });
+		});
+
+		it("accepts a number that is the value of a cited factRef", () => {
+			expect(run({ whatHappened: "BTC 報 100 美元。", factRefs: ["fact-1"] }).ok).toBe(true);
+		});
+
+		it("rejects a number that is in neither a cited source nor a factRef", () => {
+			const result = run({ whatHappened: "報導稱 347 repos 受影響。" });
+			expect(result.ok).toBe(false);
+			expect(result.errors.some((e) => e.includes("Unsupported numbers") && e.includes("347"))).toBe(true);
+		});
+
+		it("rejects a fact value when the fact is not a factRef of the story", () => {
+			expect(run({ whatHappened: "BTC 報 100 美元。" }).ok).toBe(false);
+		});
+
+		it("rejects a date the source does not state", () => {
+			const result = run({ impact: "預計 11 月 5 日釋出。" });
+			expect(result.ok).toBe(false);
+			expect(result.errors.some((e) => e.includes("11 月 5 日"))).toBe(true);
+		});
+
+		it("does not take support from an item the story does not cite", () => {
+			expect(run({ sourceItemIds: ["item-2"], whatHappened: "報導稱 346 repos 受影響。" }).ok).toBe(false);
+		});
+	});
+
 	it("rejects a sourceItemId absent from the manifest", () => {
 		const stories = Array.from({ length: N }, (_, i) => briefStory(i));
 		stories[0] = briefStory(0, { sourceItemIds: ["item-999"] });

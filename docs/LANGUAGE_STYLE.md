@@ -112,8 +112,9 @@ Banned unless the evidence actually supports the claim:
 - 「官方未說明影響範圍」 is a fact. 「相關發展有待觀察」 is filler.
 - Uncertainty is stated as its source and degree (「單一匿名貼文，無其他來源」),
   never hidden in vague wording.
-- Any number that is not a structured fact is not written; see the skill's
-  rule on `factRefs`.
+- A number or date is written only if it is a `factRef` value or verbatim in the
+  title or summary of a cited source item, with the sentence naming the source
+  (「報導稱」「官方指出」); see the skill's rule on numbers.
 
 ### 7. A quiet day may sound quiet
 
@@ -181,8 +182,8 @@ page; they may appear on `/admin`.
 | OPEN / RESOLVED / DORMANT | 追蹤中 / 已結束 / 暫無動靜 |
 | emerging / strengthening / confirmed / fading | 剛浮現 / 持續增強 / 已成形 / 逐漸淡出 |
 
-The markdown artifact written by `src/renderer/markdown.ts` keeps its English
-headings; it is part of the production run's output and is frozen.
+The markdown artifact written by `src/renderer/markdown.ts` uses the same
+labels, imported from `src/renderer/labels.ts`, which the web reader also uses.
 
 ## Applying this to the Editor (post-freeze)
 

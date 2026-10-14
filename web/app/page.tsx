@@ -2,7 +2,8 @@ import Link from "next/link";
 import { ADMIN_ENABLED } from "../lib/admin.ts";
 import { TodayDashboard } from "../components/dashboard/today-dashboard.tsx";
 import { buildDashboard } from "../lib/dashboard.ts";
-import { loadDayWorkload, loadLatestBriefDate, loadTodayPage } from "../lib/queries.ts";
+import { localDateKey, reportingZone } from "../../src/runtime/local-day.ts";
+import { loadDayDegraded, loadDayWorkload, loadLatestBriefDate, loadTodayPage } from "../lib/queries.ts";
 
 /*
  * Always dynamic. The brief for "today" changes when the pipeline publishes,
@@ -28,7 +29,11 @@ export default async function TodayPage() {
 			</section>
 		);
 	}
-	const [data, workload] = await Promise.all([loadTodayPage(date), loadDayWorkload(date)]);
+	const [data, workload, degraded] = await Promise.all([
+		loadTodayPage(date),
+		loadDayWorkload(date),
+		loadDayDegraded(date),
+	]);
 	if (!data) {
 		return (
 			<section className="hero">
@@ -46,5 +51,6 @@ export default async function TodayPage() {
 		lateItems: data.lateItems,
 		...(workload ? { workload } : {}),
 	});
-	return <TodayDashboard view={view} />;
+	const stale = date !== localDateKey(new Date(), reportingZone());
+	return <TodayDashboard view={view} stale={stale} degraded={degraded} />;
 }

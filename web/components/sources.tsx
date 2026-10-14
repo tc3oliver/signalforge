@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ADMIN_ENABLED } from "../lib/admin.ts";
 import type { NormalizedItem } from "../../src/schemas/item.ts";
-import { displaySourceName } from "../lib/format.ts";
+import { displaySourceName, formatInstant } from "../lib/format.ts";
 import { displayHost, safeExternalUrl } from "../lib/untrusted.ts";
 
 /*
@@ -28,6 +28,7 @@ export function SourceLink({ item }: { item: NormalizedItem }) {
 				<span>{item.title}</span>
 			)}
 			{host ? <span className="host"> ({host})</span> : null}
+			{item.publishedAt ? <span className="host"> · {formatInstant(item.publishedAt).slice(0, 10)}</span> : null}
 			{href ? null : <span className="host">（未記錄可用連結）</span>}
 			{ADMIN_ENABLED ? (
 				<>
