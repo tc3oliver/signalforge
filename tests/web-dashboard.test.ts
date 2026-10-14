@@ -4,6 +4,7 @@ import type { StoryLedgerEntry } from "../src/schemas/story.ts";
 import type { EmergingSignal } from "../src/db/signals.ts";
 import type { LateItem } from "../src/db/items.ts";
 import {
+	hasUnreadableSource,
 	buildDashboard,
 	DASHBOARD_LIMITS,
 	importanceLevelFromScore,
@@ -394,5 +395,20 @@ describe("analysis and watch next", () => {
 	it("drops blank watch-next entries and keeps the rest verbatim", () => {
 		const view = build({ brief: brief({ watchNext: ["  ", "Watch A", "Watch B "] }) });
 		expect(view.watchNext).toEqual(["Watch A", "Watch B"]);
+	});
+});
+
+describe("hasUnreadableSource", () => {
+	const ok = { collectorId: "a", health: "OK" };
+	it("is false when every enabled collector's latest run is healthy (truncation notes never count)", () => {
+		expect(hasUnreadableSource(["a"], [ok])).toBe(false);
+	});
+	it("is true for a FAILED or DEGRADED enabled collector", () => {
+		expect(hasUnreadableSource(["a", "b"], [ok, { collectorId: "b", health: "FAILED" }])).toBe(true);
+		expect(hasUnreadableSource(["b"], [{ collectorId: "b", health: "DEGRADED" }])).toBe(true);
+	});
+	it("uses the latest run only, and ignores disabled collectors", () => {
+		expect(hasUnreadableSource(["b"], [{ collectorId: "b", health: "OK" }, { collectorId: "b", health: "FAILED" }])).toBe(false);
+		expect(hasUnreadableSource(["a"], [{ collectorId: "z", health: "FAILED" }])).toBe(false);
 	});
 });

@@ -66,7 +66,7 @@ import type { NormalizedItem } from "../../src/schemas/item.ts";
 import type { StoryLedgerEntry } from "../../src/schemas/story.ts";
 import { db, LINEAGE } from "./db.ts";
 import { collectFactRefs, collectSourceItemIds } from "./sections.ts";
-import { DASHBOARD_LIMITS, type DayWorkload } from "./dashboard.ts";
+import { DASHBOARD_LIMITS, hasUnreadableSource, type DayWorkload } from "./dashboard.ts";
 
 /*
  * Page-shaped reads. Every function here is a composition of the repo's own
@@ -189,10 +189,18 @@ export async function loadDayWorkload(date: string): Promise<DayWorkload | undef
 	};
 }
 
-/** Whether the newest run of `date` finished degraded. Only the boolean leaves the server; the reason is internal. */
+/**
+ * Whether an enabled collector's latest outcome in the day's runs was FAILED or
+ * DEGRADED. `daily_runs.degraded_reason` is not used: it also carries routine
+ * notes (manifest truncation, screening) that say nothing about unreadable
+ * sources. Only the boolean leaves the server.
+ */
 export async function loadDayDegraded(date: string): Promise<boolean> {
-	const runs = await listRecentRuns(db(), LINEAGE, 40);
-	return runs.find((r) => r.date === date)?.degradedReason !== undefined;
+	const sql = db();
+	const runIds = await listRunsForDate(sql, LINEAGE, date);
+	if (runIds.length === 0) return false;
+	const [configs, runs] = await Promise.all([listSourceConfigs(sql), collectionRunsForRunIds(sql, runIds)]);
+	return hasUnreadableSource(configs.filter((c) => c.enabled).map((c) => c.collectorId), runs);
 }
 
 export async function loadLatestBriefDate(): Promise<string | undefined> {

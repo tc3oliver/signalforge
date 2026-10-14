@@ -454,3 +454,16 @@ function toWorkloadView(
 		unchangedStories: ledger.filter((entry) => entry.changeType === "NO_MATERIAL_CHANGE").length,
 	};
 }
+
+/** `runs` newest first; a collector counts by its latest outcome only. */
+export function hasUnreadableSource(
+	enabledIds: readonly string[],
+	runs: readonly { collectorId: string; health: string }[],
+): boolean {
+	const latest = new Map<string, string>();
+	for (const r of runs) if (!latest.has(r.collectorId)) latest.set(r.collectorId, r.health);
+	return enabledIds.some((id) => {
+		const h = latest.get(id);
+		return h === "FAILED" || h === "DEGRADED";
+	});
+}
