@@ -276,6 +276,7 @@ export function createEditorTools(ctx: EditorContext): ToolDefinition[] {
 				manifest: ctx.manifest,
 				materials: ctx.materials,
 			});
+			if (result.warnings?.length) note("brief number grounding", { unsupported: result.warnings });
 			if (!result.ok) {
 				throw new ToolRejection(
 					`submit_brief rejected:\n- ${result.errors.join("\n- ")}\nNothing was saved. Fix these and call submit_brief again.`,

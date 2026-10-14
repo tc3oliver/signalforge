@@ -5,6 +5,8 @@ import { createSourceValidator } from "./source-validator.ts";
 export interface ValidationResult {
 	ok: boolean;
 	errors: string[];
+	/** Non-blocking findings: they never change `ok`, and are logged rather than fed back to the model. */
+	warnings?: string[];
 }
 
 export interface MaterialsValidationContext {

@@ -57,6 +57,7 @@ export function requiredMustKnowCount(storyCount: number): { min: number; max: n
 }
 
 const NUMBER_RE = /\d+(?:[.,]\d+)*\s?[萬億]?/g;
+const IDENTIFIER_RE = /[A-Za-z_][A-Za-z0-9_.-]*\d[A-Za-z0-9_.-]*|\d[0-9.]*[A-Za-z_][A-Za-z0-9_.-]*/g;
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
 const numbersIn = (s: string): string[] => (s.match(NUMBER_RE) ?? []).map((n) => n.replace(/[,\s]/g, ""));
@@ -71,7 +72,8 @@ const numbersIn = (s: string): string[] => (s.match(NUMBER_RE) ?? []).map((n) =>
 function unsupportedNumbers(text: string, corpus: string, known: Set<string>): string[] {
 	const lower = corpus.toLowerCase();
 	const out: string[] = [];
-	const bare = text.replace(/(\d{1,2})\s?月\s?(\d{1,2})\s?日/g, (_, m: string, d: string) => {
+	// Digits glued to letters (itm-2026-0001, b11597, Qwen3.8-27B, v2, 27B) are names, not figures.
+	const bare = text.replace(IDENTIFIER_RE, " ").replace(/(\d{1,2})\s?月\s?(\d{1,2})\s?日/g, (_, m: string, d: string) => {
 		const month = MONTHS[Number(m) - 1];
 		const monthOk = known.has(String(Number(m))) || (month !== undefined && lower.includes(month));
 		if (!(known.has(String(Number(d))) && monthOk)) out.push(`${m} 月 ${d} 日`);
@@ -93,6 +95,7 @@ function formatIssuePath(path: ReadonlyArray<PropertyKey>): string {
  */
 export function validateBrief(input: unknown, ctx: BriefValidationContext): ValidationResult {
 	const errors: string[] = [];
+	const warnings: string[] = [];
 
 	const parsed = DailyBriefInput.safeParse(input);
 	if (!parsed.success) {
@@ -199,11 +202,8 @@ export function validateBrief(input: unknown, ctx: BriefValidationContext): Vali
 		// shortcut: title is not checked (fixture titles carry sequence numbers); add it once titles are held to the same rule.
 		const prose = [story.whatHappened, story.whyItMatters, story.whatChanged, story.impact].join("\n");
 		const unsupported = unsupportedNumbers(prose, corpus, known);
-		if (unsupported.length > 0) {
-			errors.push(
-				`Unsupported numbers in ${where}: ${unsupported.join(", ")}. A number or date may be written only if it is the stored value of a factRef or appears verbatim in the title or summary of a source item this story cites (and the sentence attributes it, e.g. 報導稱 / 官方指出). Otherwise remove it or use a factRef.`,
-			);
-		}
+		// Advisory while the false-positive rate is measured: a hard rejection could leave a day with no brief.
+		if (unsupported.length > 0) warnings.push(`${story.storyId}: ${unsupported.join(", ")}`);
 
 		const unknownFacts = sources.unknownFactIds(story.factRefs);
 		if (unknownFacts.length > 0) {
@@ -232,5 +232,5 @@ export function validateBrief(input: unknown, ctx: BriefValidationContext): Vali
 		errors.push("watchNext is empty. Add at least one concrete thing to watch next.");
 	}
 
-	return { ok: errors.length === 0, errors };
+	return { ok: errors.length === 0, errors, ...(warnings.length > 0 ? { warnings } : {}) };
 }

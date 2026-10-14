@@ -144,7 +144,7 @@ describe("validateBrief", () => {
 				c,
 			);
 
-		it("accepts numbers and dates verbatim in a cited item's title or summary", () => {
+		it("stays silent on numbers and dates verbatim in a cited item's title or summary", () => {
 			const result = run({
 				whatHappened: "報導稱 346 repos 受影響，通膨 3.1%。",
 				impact: "依來源，修正預計 10 月 21 日釋出。",
@@ -152,28 +152,34 @@ describe("validateBrief", () => {
 			expect(result).toEqual({ ok: true, errors: [] });
 		});
 
-		it("accepts a number that is the value of a cited factRef", () => {
-			expect(run({ whatHappened: "BTC 報 100 美元。", factRefs: ["fact-1"] }).ok).toBe(true);
+		it("stays silent on a number that is the value of a cited factRef", () => {
+			expect(run({ whatHappened: "BTC 報 100 美元。", factRefs: ["fact-1"] })).toEqual({ ok: true, errors: [] });
 		});
 
-		it("rejects a number that is in neither a cited source nor a factRef", () => {
+		const warned = (r: ReturnType<typeof validateBrief>) => r.warnings?.join("; ") ?? "";
+
+		it("warns, without rejecting, on a number that is in neither a cited source nor a factRef", () => {
 			const result = run({ whatHappened: "報導稱 347 repos 受影響。" });
-			expect(result.ok).toBe(false);
-			expect(result.errors.some((e) => e.includes("Unsupported numbers") && e.includes("347"))).toBe(true);
+			expect(result.ok).toBe(true);
+			expect(result.errors).toEqual([]);
+			expect(warned(result)).toContain("347");
 		});
 
-		it("rejects a fact value when the fact is not a factRef of the story", () => {
-			expect(run({ whatHappened: "BTC 報 100 美元。" }).ok).toBe(false);
+		it("warns when a fact value is used without citing the fact", () => {
+			expect(warned(run({ whatHappened: "BTC 報 100 美元。" }))).toContain("100");
 		});
 
-		it("rejects a date the source does not state", () => {
-			const result = run({ impact: "預計 11 月 5 日釋出。" });
-			expect(result.ok).toBe(false);
-			expect(result.errors.some((e) => e.includes("11 月 5 日"))).toBe(true);
+		it("warns on a date the source does not state", () => {
+			expect(warned(run({ impact: "預計 11 月 5 日釋出。" }))).toContain("11 月 5 日");
 		});
 
-		it("does not take support from an item the story does not cite", () => {
-			expect(run({ sourceItemIds: ["item-2"], whatHappened: "報導稱 346 repos 受影響。" }).ok).toBe(false);
+		it("takes no support from an item the story does not cite", () => {
+			expect(warned(run({ sourceItemIds: ["item-2"], whatHappened: "報導稱 346 repos 受影響。" }))).toContain("346");
+		});
+
+		it("does not treat identifiers as figures", () => {
+			const result = run({ whatHappened: "Qwen3.8-27B 與 itm-20260910-0001、b11597、v2 同日出現。" });
+			expect(result).toEqual({ ok: true, errors: [] });
 		});
 	});
 
