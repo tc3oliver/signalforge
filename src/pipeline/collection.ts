@@ -13,6 +13,7 @@ import { coingeckoCollector } from "../collectors/coingecko.ts";
 import { fredCollector } from "../collectors/fred.ts";
 import { GitHubCollector } from "../collectors/github.ts";
 import { HackerNewsCollector } from "../collectors/hackernews.ts";
+import { XIntelCollector } from "../collectors/x-intel.ts";
 import { minifluxCollector } from "../collectors/miniflux.ts";
 import { redditCollector } from "../collectors/reddit.ts";
 import { secCollector } from "../collectors/sec.ts";
@@ -184,6 +185,7 @@ export function buildRegistry(options: RegistryOptions = {}): RegistryEntry[] {
 		{ sourceKey: "sec", collector: secCollector },
 		{ sourceKey: "reddit", collector: redditCollector },
 		{ sourceKey: "youtube", collector: youtubeCollector },
+		{ sourceKey: "x-intel", collector: new XIntelCollector() },
 	];
 }
 
@@ -313,6 +315,8 @@ function collectorScalar(
  * - `semantic-scholar` is enrichment-only; with no arXiv ids to enrich there is
  *   nothing for it to do and nothing wrong.
  * - `sec` only has filings on days companies file.
+ * - `x-intel` is read incrementally from an hourly job; an hour with nothing new
+ *   is ordinary. A stalled upstream is reported by the collector itself (DEGRADED).
  *
  * Everything else is either high-volume or continuously published, so a healthy
  * run of it that returns nothing is worth recording. That is recorded per
@@ -321,7 +325,7 @@ function collectorScalar(
  * actually means something is the same collector doing it run after run, which
  * is what the health counters in `src/db/collector-health.ts` are for.
  */
-const MAY_BE_QUIET: ReadonlySet<string> = new Set(["fred", "semantic-scholar", "sec"]);
+const MAY_BE_QUIET: ReadonlySet<string> = new Set(["fred", "semantic-scholar", "sec", "x-intel"]);
 
 /** Bounded pool: eleven collectors hitting eleven providers at once is a thundering herd. */
 const DEFAULT_CONCURRENCY = 5;

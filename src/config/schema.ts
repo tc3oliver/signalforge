@@ -119,6 +119,12 @@ export const CollectorSourceConfig = z
 		 * 0 disables it and restores the pre-2026-09-18 behaviour.
 		 */
 		minScore: z.number().int().min(0).optional(),
+		/**
+		 * x-intel only: path of the x-intel SQLite file, opened read-only. Relative
+		 * paths resolve against this repository's root, so the sibling checkout
+		 * (`../x-intel`) needs no machine-specific path in a tracked file.
+		 */
+		dbPath: z.string().min(1).optional(),
 	})
 	.strict();
 export type CollectorSourceConfig = z.infer<typeof CollectorSourceConfig>;

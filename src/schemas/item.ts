@@ -24,6 +24,7 @@ export const SourceType = z.enum([
 	"coingecko",
 	"fred",
 	"sec",
+	"x-intel",
 ]);
 export type SourceType = z.infer<typeof SourceType>;
 

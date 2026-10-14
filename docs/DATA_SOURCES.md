@@ -1,8 +1,8 @@
 # Data sources
 
-Eleven source families are defined in `config/sources.yaml` (one per `SourceType` in
-`src/schemas/item.ts`, which the config schema enforces). Ten of them have a
-collector registered in `src/pipeline/collection.ts`. The eleventh, `web`, is
+Twelve source families are defined in `config/sources.yaml` (one per `SourceType` in
+`src/schemas/item.ts`, which the config schema enforces). Eleven of them have a
+collector registered in `src/pipeline/collection.ts`. The twelfth, `web`, is
 different and is covered at the end.
 
 Everything below was read out of the collector source, `config/sources.yaml` and
@@ -23,6 +23,7 @@ Everything below was read out of the collector source, `config/sources.yaml` and
 | sec | — (`userAgent`, not a secret) | None, but `userAgent` is mandatory | false | **DISABLED** — disabled in config *and* no `userAgent` set |
 | reddit | `REDDIT_CLIENT_ID` + `REDDIT_CLIENT_SECRET` | Optional | false | **DISABLED** — disabled in config, both credentials blank |
 | youtube | `YOUTUBE_API_KEY` | Optional | true | **DEGRADED** — RSS + Data API discovery working; one watchlist handle (`@sst_dev`) matches no channel |
+| x-intel | — (reads a local file) | None | true | **OK** — 111 items (108 X posts, 3 Hugging Face models) on the first import; see the x-intel section |
 
 **Read the Status column as current fact, not as a hypothetical.** Credentials now
 reach the collectors from `~/.config/daily-intelligence/secrets.env`, which the
@@ -491,6 +492,75 @@ attempts.
 passes work (55 items on the first run), but `@sst_dev` in the watchlist matches no
 channel. The health is honest rather than cosmetic: a watchlist entry that silently
 contributes nothing should be visible until it is corrected or removed.
+
+---
+
+## x-intel
+
+**What it collects.** A read-only mirror of the sibling `x-intel` project's SQLite
+(`../x-intel/data/xintel.db`): X posts from the accounts x-intel tracks, and new
+Hugging Face models from the organisations it tracks. x-intel polls hourly on its own
+schedule; this collector only reads what it has stored. It makes no network request.
+
+**Credential.** None. The path is `dbPath` in `config/sources.yaml`, resolved against
+this repository's root.
+
+**Read-only, by construction.** `node:sqlite` opens the file with `readOnly: true` and
+`PRAGMA query_only = ON`. The file is in WAL mode and is never opened `immutable`, so
+a write committing mid-read is SQLite's problem, not ours. The collector never writes
+x-intel's rows or checkpoints.
+
+**What becomes an item.**
+
+| x-intel table | externalId | Notes |
+|---|---|---|
+| `posts` | `x:{post id}` | One item per post. A link- or media-only post (empty `text`) falls back to the text in the upstream payload, then to a placeholder; nothing is dropped for being short. |
+| `hf_models` | `hf:{repo_id}` | One item per model, summary built from the stored specs (parameters, weights, context, license, quantizations). `publishedAt` is when x-intel first saw the model public; the repo's creation date is `metadata.createdAt`. |
+
+**Baseline models.** x-intel writes `analyzed_run_id = 'baseline'` on any model it first sees already older than its 14-day lookback (`hf.py`). Only the ones from an organisation's first ingest (`first_seen_ts` equal to that organisation's earliest) are skipped: those are the existing catalogue (514 of 517 rows on 2026-10-14). A baseline-marked model first seen later, such as a private repository made public after more than 14 days, is a release and is handed over. `publishedAt` is first-seen rather than creation time for the same reason: the daily manifest selects by `published_at`, and a repository created days before it went public would otherwise sit outside every window and never reach the Curator.
+
+`findings` and `runs` are read for two things only: the audit trail below, and the
+upstream-staleness check.
+
+**Nothing is filtered by x-intel's judgement.** Its 70/85 score thresholds do not
+apply here. Its verdicts are stored in `raw_items.body.xIntelFindings` for audit and are
+**not** in `metadata`, `summary` or `content`, which is what the Curator sees; ranking
+stays the Curator's. A post and a model release that describe the same thing arrive as
+two items and are merged by the Curator's existing clustering (`source-quality.md`
+tells it they are one event, not two sources).
+
+**Provenance.** `raw.body.provenance` records origin, table, key, when x-intel first saw
+the row and when it was synced; `raw.fetchedAt` is x-intel's first-seen time and
+`publishedAt` is the post's or model's own creation time. Every item is
+`UNTRUSTED_EXTERNAL_CONTENT`.
+
+**Incrementality.** The cursor is per kind: `{ts, seen}` where `ts` is the newest
+`first_seen_ts` handed over and `seen` is the `ts:id` keys consumed in the six hours
+behind it. `first_seen_ts` is stamped per x-intel run, so many rows share one value and
+a timestamp alone cannot be a cursor; the six-hour window also catches a row committed
+late behind the cursor. The framework only advances the cursor after the items are
+stored (`collection.ts`), and `raw_items`'s unique `(source_type, external_id)` makes a
+lost cursor harmless: the 2026-10-14 first import was re-read from scratch and stored 1
+new item out of 111.
+
+**Settle window.** Rows first seen less than fifteen minutes ago are left for the next run. x-intel stamps `first_seen_ts` when a run starts and fills a model's context length in a later step of the same run; reading mid-run would store the model without it, and a stored item is never refreshed. Known limit: if that step fails outright (config.json unreachable) the context length stays empty in x-intel and therefore here.
+
+**Backlog.** At most `pageSize` rows per kind per run (300). The rest stay in x-intel's
+database and are picked up by the next run; the run says `backlog: N` in its warnings.
+Nothing is discarded to fit.
+
+**Failure.** A missing file, an unreadable file, a permission error, a WAL error or an
+x-intel schema that no longer has the expected columns reports **DEGRADED** with no
+cursor, so nothing is skipped and the other eleven sources are untouched. x-intel
+having finished no run for three hours, never having run, or its latest run ending `api_failed` (it is alive but cannot read X) is also DEGRADED (the rows are still delivered). The
+last case matters because a quiet hour is otherwise indistinguishable from a dead source.
+A quiet hour is not an error (`MAY_BE_QUIET`).
+
+**Monitoring.** Each run's warnings carry new / already-seen counts per kind and the
+approximate text volume (`~N tokens`, characters / 4: what the Curator will be handed,
+not what the model billed). Token use itself is measured by the Curator stage.
+
+**Enabled:** `true`. **Current status: OK.**
 
 ---
 

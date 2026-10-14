@@ -12,6 +12,21 @@
 | **4. 聚合討論** | HN 討論串、Reddit 主題串。有時包含極高品質的內行分析,但沒有編輯責任 | `hackernews`、`reddit` |
 | **5. 匿名社群 / 未署名內容** | 匿名爆料、無來源的轉述、演算法農場內容、未署名影片 | `reddit`、`youtube`、`web` |
 
+### `x-intel` 是搬運工,不是一個層級
+
+`sourceType: x-intel` 把另一個專案收集的 X 貼文與 Hugging Face 新模型原樣轉進來,
+層級要看 `metadata.platform` 和作者,不能看來源名稱:
+
+- `huggingface`:模型 repo 是發布方自己的一手紀錄,可信的是「這個模型存在、規格是這樣」
+  (參數量、權重大小、context、license)。效能好不好仍是廠商自評,照下面的例外處理。
+- `x`:作者(`metadata.handle`)就是事件當事方時(例如公司或專案自己的帳號講自家產品),
+  是層級 1 的「他們這樣宣稱」;第三方帳號視同層級 4–5,
+  除非貼文附有可查證的成品(release tag、論文、可呼叫的 endpoint)。
+  `metadata.trackedAccount` 只是 x-intel 追蹤哪個帳號時看到它,不代表作者是誰。
+- 同一個發布常同時出現 X 貼文和 HF repo,這是**同一個事件**的兩份紀錄,
+  要合併成一則 story(見 deduplication.md),不能當成兩個獨立來源去拉高 confidence。
+- 這些 item 不帶任何預先評分,重要性完全由你判斷。
+
 ### 重要的例外
 
 階梯不是死的:

@@ -115,3 +115,20 @@ collectors:
     timeoutMs: 10000
     pageSize: 25
     requiredSecrets: [YOUTUBE_API_KEY]
+
+  x-intel:
+    # Read-only mirror of the sibling x-intel project's SQLite (X posts from tracked
+    # accounts and new Hugging Face models). Everything it collected is handed over
+    # unfiltered: x-intel's own scores are kept for audit in the raw payload and are
+    # never shown to the Curator. A missing or unreadable database reports DEGRADED
+    # and costs the day nothing else.
+    enabled: true
+    # Relative to this repository's root (the sibling checkout). A different layout
+    # needs a sources.local.yaml, which replaces this file outright.
+    dbPath: "../x-intel/data/xintel.db"
+    rateLimitPerMinute: 60
+    timeoutMs: 10000
+    # Rows per kind (posts, models) taken in one run. The rest stay in x-intel's
+    # database and are picked up by the next run (backlog), never dropped.
+    pageSize: 300
+    requiredSecrets: []
