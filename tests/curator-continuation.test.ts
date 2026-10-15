@@ -256,7 +256,7 @@ describe("the continuation ceiling", () => {
 		 *
 		 * Two times the cap, so retuning either number keeps the headroom.
 		 */
-		const MANIFEST_CAP = 2000;
+		const MANIFEST_CAP = 3000;
 		const { DEFAULT_CONTINUATION_BOUNDS } = await import("../src/runtime/model-router.ts");
 		const { DEFAULT_STAGE_TUNING } = await import("../src/config/stage-tuning.ts");
 		const unit = DEFAULT_STAGE_TUNING.CURATOR.maxDecisionsPerTurn ?? 0;

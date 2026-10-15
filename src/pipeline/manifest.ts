@@ -83,7 +83,7 @@ export interface BuildManifestOptions {
 	onTruncated?: (info: TruncationInfo) => void;
 }
 
-const DEFAULT_MAX_ITEMS = 2000;
+const DEFAULT_MAX_ITEMS = 3000;
 
 /**
  * Two days, because collection runs once a day and a publisher's clock is not

@@ -132,8 +132,8 @@ export const DEFAULT_CONTINUATION_BOUNDS: ContinuationBounds = {
 	/*
 	 * A runaway guard, not a budget, so it has to stay clear of the largest
 	 * manifest the pipeline can build -- and it scales with the work unit rather
-	 * than standing on its own. At the shipped 50-decision unit, 80 continuations
-	 * is 4000 items, twice the 2000-item manifest cap.
+	 * than standing on its own. At the shipped 50-decision unit, 120 continuations
+	 * is 6000 items, twice the 3000-item manifest cap.
 	 *
 	 * It was 40, sized when the unit was 100. Halving the unit to 50 left 40 x 50
 	 * = exactly 2000: the ceiling would have bound at precisely the cap, and any
@@ -143,7 +143,7 @@ export const DEFAULT_CONTINUATION_BOUNDS: ContinuationBounds = {
 	 * for being stuck. Keep `maxContinuations * maxDecisionsPerTurn >= 2 x the
 	 * manifest cap` whenever either is retuned; a test pins it.
 	 */
-	maxContinuations: 80,
+	maxContinuations: 120,
 	/* Comfortably past the ~41 minutes the 1626-item backlog needed. */
 	maxStageWallClockMs: 90 * 60 * 1000,
 };
