@@ -26,6 +26,8 @@
 # these are, only that there are one or more of them and that the first is the
 # most capable.
 modelChain:
+  - provider: opencode-go
+    model: muse-spark-1.3-contributor
   - provider: github-copilot
     model: gemini-3.8-flash
   - provider: openai-codex

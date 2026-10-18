@@ -113,7 +113,7 @@ describe("run state transitions", () => {
 		// must not see one. The wording lives in errorMeta instead.
 		expect(attempts[0]!.fallbackReason).toBeUndefined();
 		expect(attempts[0]!.errorMeta?.["retryReason"]).toMatch(/PROGRAMMER_ERROR; FAIL/);
-		expect(models).toEqual(["gemini-3.8-flash"]);
+		expect(models).toEqual(["muse-spark-1.3-contributor"]);
 
 		const transitions = store
 			.readEvents()

@@ -5,11 +5,14 @@ import { MODEL_CHAIN, modelKey, parseModelKey } from "../src/runtime/model-confi
 import { ProgrammerError, ToolLoopError, InvalidAgentOutputError } from "../src/runtime/error-classifier.ts";
 import { RouterState, decideAction, runStageWithFallback } from "../src/runtime/model-router.ts";
 
-const [GEMINI, GPT, DEEPSEEK] = MODEL_CHAIN as readonly [
+const [MUSE, GEMINI, GPT, DEEPSEEK] = MODEL_CHAIN as readonly [
+	(typeof MODEL_CHAIN)[number],
 	(typeof MODEL_CHAIN)[number],
 	(typeof MODEL_CHAIN)[number],
 	(typeof MODEL_CHAIN)[number],
 ];
+/** The fallback sequence these tests were written around; MUSE sits in front of it. */
+const THREE = [GEMINI, GPT, DEEPSEEK];
 
 function httpError(message: string, status: number): Error {
 	return Object.assign(new Error(message), { status });
@@ -26,8 +29,9 @@ function fakeClock(): () => Date {
 }
 
 describe("model-config", () => {
-	it("is the verified three-model chain in priority order", () => {
+	it("is the verified four-model chain in priority order", () => {
 		expect(MODEL_CHAIN.map(modelKey)).toEqual([
+			"opencode-go/muse-spark-1.3-contributor",
 			"github-copilot/gemini-3.8-flash",
 			"openai-codex/gpt-6-sol",
 			"opencode-go/deepseek-v4.1-flash",
@@ -108,7 +112,7 @@ describe("runStageWithFallback", () => {
 		const attempts: AgentAttempt[] = [];
 		const result = await runStageWithFallback<string>({
 			stage: "CURATOR",
-			chain: MODEL_CHAIN,
+			chain: THREE,
 			routerState: new RouterState(),
 			onAttempt: async () => "materials",
 			recordAttempt: (a) => attempts.push(a),
@@ -134,7 +138,7 @@ describe("runStageWithFallback", () => {
 
 		const result = await runStageWithFallback<string>({
 			stage: "EDITOR",
-			chain: MODEL_CHAIN,
+			chain: THREE,
 			routerState: new RouterState(),
 			onAttempt: async ({ spec }) => {
 				seen.push(modelKey(spec));
@@ -171,7 +175,7 @@ describe("runStageWithFallback", () => {
 
 		await runStageWithFallback<string>({
 			stage: "CURATOR",
-			chain: MODEL_CHAIN,
+			chain: THREE,
 			routerState: new RouterState(),
 			onAttempt: async ({ spec, mode }) => {
 				seen.push({ key: modelKey(spec), mode });
@@ -216,7 +220,7 @@ describe("runStageWithFallback", () => {
 
 		const result = await runStageWithFallback<string>({
 			stage: "CURATOR",
-			chain: MODEL_CHAIN,
+			chain: THREE,
 			routerState: new RouterState(),
 			onAttempt: async () => {
 				calls++;
@@ -237,7 +241,7 @@ describe("runStageWithFallback", () => {
 		const modes: string[] = [];
 		const result = await runStageWithFallback<string>({
 			stage: "EDITOR",
-			chain: MODEL_CHAIN,
+			chain: THREE,
 			routerState: new RouterState(),
 			onAttempt: async ({ mode }) => {
 				modes.push(mode);
@@ -261,7 +265,7 @@ describe("runStageWithFallback", () => {
 		const seen: Array<string | undefined> = [];
 		await runStageWithFallback<string>({
 			stage: "EDITOR",
-			chain: MODEL_CHAIN,
+			chain: THREE,
 			routerState: new RouterState(),
 			onAttempt: async ({ lastError }) => {
 				seen.push(lastError);
@@ -278,7 +282,7 @@ describe("runStageWithFallback", () => {
 		const seen: Array<string | undefined> = [];
 		await runStageWithFallback<string>({
 			stage: "EDITOR",
-			chain: MODEL_CHAIN,
+			chain: THREE,
 			routerState: new RouterState(),
 			onAttempt: async ({ lastError }) => {
 				seen.push(lastError);
@@ -299,7 +303,7 @@ describe("runStageWithFallback", () => {
 		const modes: string[] = [];
 		await runStageWithFallback<string>({
 			stage: "EDITOR",
-			chain: MODEL_CHAIN,
+			chain: THREE,
 			routerState: new RouterState(),
 			onAttempt: async ({ mode }) => {
 				modes.push(mode);
@@ -318,7 +322,7 @@ describe("runStageWithFallback", () => {
 
 		await runStageWithFallback<string>({
 			stage: "EDITOR",
-			chain: MODEL_CHAIN,
+			chain: THREE,
 			routerState: new RouterState(),
 			onAttempt: async ({ spec }) => {
 				seen.push(modelKey(spec));
@@ -349,7 +353,7 @@ describe("runStageWithFallback", () => {
 
 		await runStageWithFallback<string>({
 			stage: "CURATOR",
-			chain: MODEL_CHAIN,
+			chain: THREE,
 			routerState,
 			onAttempt,
 			recordAttempt: (a) => attempts.push(a),
@@ -362,7 +366,7 @@ describe("runStageWithFallback", () => {
 		seen.length = 0;
 		await runStageWithFallback<string>({
 			stage: "EDITOR",
-			chain: MODEL_CHAIN,
+			chain: THREE,
 			routerState,
 			onAttempt,
 			recordAttempt: (a) => attempts.push(a),
@@ -379,7 +383,7 @@ describe("runStageWithFallback", () => {
 		await expect(
 			runStageWithFallback<string>({
 				stage: "CURATOR",
-				chain: MODEL_CHAIN,
+				chain: THREE,
 				routerState: new RouterState(),
 				onAttempt: async ({ spec }) => {
 					seen.push(modelKey(spec));
@@ -401,7 +405,7 @@ describe("runStageWithFallback", () => {
 		await expect(
 			runStageWithFallback<string>({
 				stage: "EDITOR",
-				chain: MODEL_CHAIN,
+				chain: THREE,
 				routerState: new RouterState(),
 				onAttempt: async ({ spec }) => {
 					seen.push(modelKey(spec));
@@ -434,8 +438,8 @@ describe("runStageWithFallback", () => {
 			}),
 		).rejects.toBe(last);
 
-		expect(seen).toEqual([modelKey(GEMINI), modelKey(GPT), modelKey(DEEPSEEK)]);
-		expect(attempts).toHaveLength(3);
+		expect(seen).toEqual([modelKey(MUSE), modelKey(GEMINI), modelKey(GPT), modelKey(DEEPSEEK)]);
+		expect(attempts).toHaveLength(4);
 		expect(attempts.every((a) => a.status === "FAILED" && a.failureClass === "BILLING")).toBe(true);
 	});
 
@@ -446,7 +450,7 @@ describe("runStageWithFallback", () => {
 		await expect(
 			runStageWithFallback<string>({
 				stage: "CURATOR",
-				chain: MODEL_CHAIN,
+				chain: THREE,
 				routerState,
 				onAttempt: async () => "never",
 				recordAttempt: () => {},
@@ -461,7 +465,7 @@ describe("runStageWithFallback", () => {
 
 		await runStageWithFallback<string>({
 			stage: "CURATOR",
-			chain: MODEL_CHAIN,
+			chain: THREE,
 			routerState: new RouterState(),
 			onAttempt: async ({ spec, attemptIndex }) => {
 				indexes.push(attemptIndex);
@@ -489,7 +493,7 @@ describe("runStageWithFallback — transport errors never bypass the chain", () 
 
 		const result = await runStageWithFallback<string>({
 			stage: "CURATOR",
-			chain: MODEL_CHAIN,
+			chain: THREE,
 			routerState: new RouterState(),
 			onAttempt: async ({ spec }) => {
 				seen.push(modelKey(spec));
@@ -517,7 +521,7 @@ describe("runStageWithFallback — transport errors never bypass the chain", () 
 		const routerState = new RouterState();
 		await runStageWithFallback<string>({
 			stage: "EDITOR",
-			chain: MODEL_CHAIN,
+			chain: THREE,
 			routerState,
 			onAttempt: async ({ spec }) => {
 				if (spec.provider === GEMINI.provider) throw fetchFailed("ENOTFOUND");
@@ -536,7 +540,7 @@ describe("runStageWithFallback — transport errors never bypass the chain", () 
 		await expect(
 			runStageWithFallback<string>({
 				stage: "CURATOR",
-				chain: MODEL_CHAIN,
+				chain: THREE,
 				routerState: new RouterState(),
 				onAttempt: async ({ spec }) => {
 					seen.push(modelKey(spec));

@@ -119,9 +119,10 @@ The chain that runs is `modelChain` in `config/agent.yaml`, read at run time.
 
 | Role | Provider | Model | Chain position |
 |---|---|---|---|
-| Primary | `github-copilot` | `gemini-3.8-flash` | 1 |
-| Fallback 1 | `openai-codex` | `gpt-6-sol` | 2 |
-| Fallback 2 | `opencode-go` | `deepseek-v4.1-flash` | 3 |
+| Primary | `opencode-go` | `muse-spark-1.3-contributor` | 1 |
+| Fallback 1 | `github-copilot` | `gemini-3.8-flash` | 2 |
+| Fallback 2 | `openai-codex` | `gpt-6-sol` | 3 |
+| Fallback 3 | `opencode-go` | `deepseek-v4.1-flash` | 4 |
 
 There is no separate curator model and editor model. Both stages walk the same chain;
 what differs is the tool set and the prompt, not the model.
